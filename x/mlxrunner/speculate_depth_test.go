@@ -1,8 +1,12 @@
 package mlxrunner
 
 import (
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/ollama/ollama/x/mlxrunner/cache"
+	"github.com/ollama/ollama/x/mlxrunner/model/base"
 )
 
 // driveDepthController runs the controller for n steps against a regime mirroring
@@ -295,4 +299,28 @@ func TestDepthControllerTracksAcceptanceDrift(t *testing.T) {
 	if deep <= shallow {
 		t.Errorf("expected selection to deepen after acceptance rose (was %d, now %d)", shallow, deep)
 	}
+}
+
+// nilDraftCaches returns a draft slice with a nil hole, the shape a buggy model
+// would produce.
+type nilDraftCaches struct{ base.DraftModel }
+
+func (nilDraftCaches) DraftCaches(caches []cache.Cache) []cache.Cache {
+	return []cache.Cache{nil}
+}
+
+// A nil draft slot matches every stateless slot in bind's partition, so it must
+// be rejected rather than silently dropping them from targets.
+func TestBindRejectsNilDraftCache(t *testing.T) {
+	defer func() {
+		r := recover()
+		msg, _ := r.(string)
+		if !strings.Contains(msg, "nil cache") {
+			t.Fatalf("panic = %v, want a nil-cache rejection", r)
+		}
+	}()
+
+	s := &speculation{draft: nilDraftCaches{}}
+	s.bind([]cache.Cache{&fakeRewindableCache{}, nil})
+	t.Fatal("bind accepted a nil draft cache")
 }
