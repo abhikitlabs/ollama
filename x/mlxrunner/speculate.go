@@ -84,6 +84,11 @@ func (s *speculation) bind(caches []cache.Cache) {
 		return
 	}
 	draftKV := s.draft.DraftCaches(caches)
+	// A nil draft slot would match every stateless slot in the partition below
+	// and silently drop them from targets, so reject it rather than skip it.
+	if slices.Contains(draftKV, nil) {
+		panic("speculation: DraftCaches returned a nil cache")
+	}
 
 	// Partition caches into target slots (everything not in draftKV) in one
 	// pass. The count check rejects a draft slot that isn't a member of caches.
